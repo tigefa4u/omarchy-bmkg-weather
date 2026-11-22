@@ -5,16 +5,18 @@
   "version": "1.0.0",
   "author": "Sugeng Tigefa",
   "description": "Prakiraan cuaca BMKG untuk wilayah Indonesia",
-  "kinds": ["bar-widget"],
+  "kinds": [
+    "bar-widget"
+  ],
   "entryPoints": {
-    "barWidget": "Widget.qml"
+    "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "BMKG Weather",
     "category": "Weather",
     "defaultSection": "center",
     "defaults": {
-      "adm4": "33.07.04.2006" // Contoh: Gambir, Jakarta Pusat
+      "adm4": "33.07.04.2006"
     },
     "schema": [
       {
