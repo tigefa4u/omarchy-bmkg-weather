@@ -1,78 +1,65 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
+import qs.Commons
 import qs.Ui
 
 BarWidget {
     id: root
     moduleName: "bmkg.weather"
 
-    property string currentTemp: "--°C"
-    property string currentCondition: "Memuat..."
+    property string displayText: "--°C"
+    property string tooltipText: "BMKG Weather"
+    property bool opened: false
 
-    readonly property bool opened: false
+    readonly property bool openedState: panelLoader.item ? panelLoader.item.opened === true : false
 
-    function open() {}
-    function close() {}
-    function toggle() {}
+    function injectPanel() {
+        var target = panelLoader.item
+        if (!target) return
+        if ("bar" in target) target.bar = root.bar
+        if ("settings" in target) target.settings = root.settings
+        if ("anchorItem" in target) target.anchorItem = button
+        if ("hostWidget" in target) target.hostWidget = root
+        if ("displayText" in target) target.displayText = root.displayText
+    }
+
+    function open() {
+        if (panelLoader.item) panelLoader.item.open()
+    }
+
+    function close() {
+        if (panelLoader.item) panelLoader.item.close()
+    }
+
+    function toggle() {
+        if (root.openedState) root.close()
+        else root.open()
+    }
 
     implicitWidth: button.implicitWidth
     implicitHeight: button.implicitHeight
 
-    onBarChanged: fetchProcess.running = true
+    onBarChanged: injectPanel()
+    onSettingsChanged: injectPanel()
 
-    Process {
-        id: fetchProcess
-        command: ["curl", "-s", `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${manifest.barWidget.defaults.adm4}`]
-        running: false
-
-        stderr: StdioCollector {
-            onStreamFinished: {
-                if (text.trim() !== "")
-                    console.warn("curl:", text.trim());
-            }
-        }
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    var data = JSON.parse(text);
-                    if (data && data.data && data.data.length > 0) {
-                        var cuaca = data.data[0].cuaca[0][0];
-                        root.currentTemp = cuaca.t + "°C";
-                        root.currentCondition = cuaca.weather_desc;
-                    } else {
-                        root.currentCondition = "No data";
-                    }
-                } catch (e) {
-                    console.error("Gagal mem-parsing data BMKG:", e);
-                    root.currentCondition = "Error";
-                }
-            }
+    Loader {
+        id: panelLoader
+        active: true
+        source: Qt.resolvedUrl("Panel.qml")
+        visible: false
+        onLoaded: {
+            root.injectPanel()
+            Qt.callLater(root.injectPanel)
         }
     }
 
     WidgetButton {
         id: button
-
         anchors.fill: parent
         bar: root.bar
-
-        text: root.currentTemp + " | " + root.currentCondition
-
-        tooltipText: root.currentCondition
-
-        onPressed: function(buttonCode) {
-            fetchProcess.running = true
+        text: root.displayText
+        tooltipText: root.tooltipText
+        onPressed: function(mouseButton) {
+            if (mouseButton === Qt.LeftButton) root.toggle()
         }
     }
-
-    Timer {
-        interval: 600000
-        running: true
-        repeat: true
-        onTriggered: fetchProcess.running = true
-    }
-
-    Component.onCompleted: fetchProcess.running = true
 }
