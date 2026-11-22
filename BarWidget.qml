@@ -6,9 +6,10 @@ BarWidget {
     id: root
     moduleName: "bmkg.weather"
 
-    property string displayText: "--°C"
-    property string tooltipText: "BMKG Weather"
     property bool opened: false
+
+    readonly property string displayText: panelLoader.item ? panelLoader.item.displayText : "--°C"
+    readonly property string tooltipText: panelLoader.item ? panelLoader.item.location : "BMKG Weather"
 
     readonly property bool openedState: panelLoader.item ? panelLoader.item.opened === true : false
 
@@ -19,7 +20,6 @@ BarWidget {
         if ("settings" in target) target.settings = root.settings
         if ("anchorItem" in target) target.anchorItem = button
         if ("hostWidget" in target) target.hostWidget = root
-        if ("displayText" in target) target.displayText = root.displayText
     }
 
     function open() {
@@ -33,6 +33,10 @@ BarWidget {
     function toggle() {
         if (root.openedState) root.close()
         else root.open()
+    }
+
+    function refresh() {
+        if (panelLoader.item) panelLoader.item.refresh()
     }
 
     implicitWidth: button.implicitWidth
@@ -59,7 +63,9 @@ BarWidget {
         text: root.displayText
         tooltipText: root.tooltipText
         onPressed: function(mouseButton) {
-            if (mouseButton === Qt.LeftButton) root.toggle()
+            if (!root.bar) return
+            if (mouseButton === Qt.MiddleButton) root.refresh()
+            else if (mouseButton === Qt.LeftButton) root.toggle()
         }
     }
 }
