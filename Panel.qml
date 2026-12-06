@@ -22,6 +22,8 @@ Panel {
 
     property string displayText: "--°C"
     property string location: ""
+    property string forecastTime: ""
+    property string humidity: ""
     property int retryCount: 0
 
     function open() {
@@ -67,9 +69,28 @@ Panel {
             if (code !== 0 && !fetchProc.outText) root.scheduleRetry()
         }
     }
+    // Pick the forecast slot nearest "now": the latest entry whose
+    // local_datetime is not in the future, or the first future entry when the
+    // feed starts ahead of us. Taking first[0][0] blindly would show a stale
+    // midnight forecast all day whenever the API does not trim past slots.
+    function pickCurrentSlot(entries) {
+        if (!entries || entries.length === 0) return null
+        var now = new Date()
+        var pad = function(n) { return (n < 10 ? "0" : "") + n }
+        var nowKey = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
+                     " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":00"
+        var best = null
+        for (var i = 0; i < entries.length; i++) {
+            var slot = entries[i]
+            if (!slot || !slot.local_datetime) continue
+            if (slot.local_datetime <= nowKey) best = slot
+            else if (best === null) return slot
+            else break
+        }
+        return best || entries[0]
+    }
 
-    // data[].cuaca is a list of daily buckets; the first bucket's first entry
-    // is the current/nearest forecast.
+    // data[].cuaca is a list of daily buckets of 3-hourly forecast slots.
     function parseWeather() {
         var raw = fetchProc.outText.trim()
         if (!raw) return
@@ -81,15 +102,26 @@ Panel {
                 root.location = place || "BMKG"
             }
             var first = data && data.data && data.data.length > 0 ? data.data[0].cuaca : null
-            var cuaca = first && first.length > 0 ? first[0][0] : null
-            if (cuaca) {
-                root.displayText = cuaca.t + "°C " + cuaca.weather_desc
+            // cuaca is an array of day buckets, each an array of 3-hourly
+            // slots — flatten before picking the current one.
+            var slots = first ? Array.prototype.concat.apply([], first) : null
+            var slot = pickCurrentSlot(slots)
+            if (slot && slot.t !== undefined) {
+                root.displayText = slot.t + "°C " + (slot.weather_desc || "")
+                root.forecastTime = slot.local_datetime || ""
+                root.humidity = slot.humidity !== undefined ? slot.humidity + "%" : ""
                 retryCount = 0
             } else {
-                root.displayText = "No data"
+                root.displayText = "Data tidak tersedia"
+                root.forecastTime = ""
+                root.humidity = ""
+                scheduleRetry()
             }
         } catch (e) {
             root.displayText = "Error"
+            root.forecastTime = ""
+            root.humidity = ""
+            scheduleRetry()
         }
     }
 
@@ -105,6 +137,8 @@ Panel {
         anchors.fill: parent
         model: [
             { name: "Suhu", text: root.displayText },
+            { name: "Waktu", text: root.forecastTime || "--" },
+            { name: "Kelembapan", text: root.humidity || "--" },
             { name: "Lokasi", text: root.location || "--" },
             { name: "Wilayah", text: root.adm4 }
         ]
