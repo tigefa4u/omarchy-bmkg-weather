@@ -1,0 +1,18 @@
+{
+  "panel.title": "Prakiraan cuaca",
+  "panel.now": "Sekarang",
+  "panel.time": "Waktu",
+  "panel.humidity": "Kelembapan",
+  "panel.wind": "Angin",
+  "panel.location": "Lokasi",
+  "panel.region": "Wilayah",
+  "panel.forecast": "3 hari ke depan",
+  "panel.today": "Hari ini",
+  "panel.tomorrow": "Besok",
+  "panel.updated": "Diperbarui %1",
+  "panel.loading": "Memuat prakiraan…",
+  "panel.unavailable": "Data prakiraan tidak tersedia",
+  "panel.error": "Gagal memuat data BMKG",
+  "panel.hint": "R muat ulang · Esc tutup",
+  "unit.kmh": "km/jam"
+}

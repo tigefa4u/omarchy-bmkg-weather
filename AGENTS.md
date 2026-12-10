@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-`bmkg.weather` is a third-party bar-widget plugin for the [Omarchy](https://omarchy.org) desktop shell. It shows the current BMKG (Indonesian meteorological agency) forecast for one ADM4 region code in the bar. Two QML files: `BarWidget.qml` (bar slot, mounted by the shell) and `Panel.qml` (popup + all state). MIT, single author.
+`bmkg.weather` is a third-party bar-widget plugin for the [Omarchy](https://omarchy.org) desktop shell. It shows the current BMKG (Indonesian meteorological agency) forecast for one ADM4 region code in the bar, with a detail popup for the next three days. `BarWidget.qml` is the bar slot, `Panel.qml` owns the popup and all state, and `Model.js` is the dependency-free parser shared with the Node tests. MIT, single author.
 
-Bar output looks like `24°C Hujan Ringan`; tooltip shows the resolved location.
+Bar output looks like `24°C Hujan Ringan`; tooltip shows the resolved location and when the data was last refreshed.
 
 ## Architecture & Data Flow
 
@@ -14,8 +14,8 @@ flowchart LR
   B --> C["BarWidget.qml<br/>extends qs.Ui.BarWidget"]
   C -->|"panelLoader<br/>Loader{source: Panel.qml}"| D["Panel.qml<br/>extends qs.Ui.Panel"]
   D -->|"Process curl<br/>?adm4=code"| E["api.bmkg.go.id"]
-  E -->|"StdioCollector<br/>onStreamFinished"| F["parseWeather()"]
-  F --> G["displayText, location"]
+  E -->|"StdioCollector<br/>onStreamFinished"| F["Model.parseForecast()"]
+  F --> G["current, days, location"]
   G -->|"readonly computed"| H["WidgetButton.text<br/>tooltipText"]
   C -.->|"injectPanel()"| B
 ```
@@ -24,13 +24,24 @@ Key rules, all learned the hard way — these are architectural, not incidental:
 
 - **The Panel owns state; the BarWidget derives it.** `BarWidget.readonly property string displayText: panelLoader.item ? panelLoader.item.displayText : "--°C"`. Never set `displayText` on the widget root via `injectPanel()` — the button would bind to a copy that never updates and show the placeholder forever. First-party `omarchy.weather` follows the same shape.
 - **Never redeclare a base-class property.** `qs.Ui.Panel` defines `readonly property bool opened: panelController.open`. A local `readonly property bool opened: true` shadows it silently — no error, no log — and left-click then only ever closes the panel. Same trap: `controller`, `barForeground`, and the base `setting()` helper (use it, don't redefine it).
-- **`ListElement` properties are constants.** A `model: ListModel { ListElement { text: root.displayText } }` logs `cannot use script for property value` and stays empty. Use a bound array of plain JS objects (`model: [{name:"Suhu", text: root.displayText}, ...]`) and guard the delegate: `text: model.text ? model.text : ""`.
+- **`ListElement` properties are constants.** A `model: ListModel { ListElement { text: root.displayText } }` logs `cannot use script for property value` and stays empty. Use a bound array of plain JS objects or a `Repeater` over a computed array, and guard the delegate.
+- **The popup needs its container.** Extending `qs.Ui.Panel` only gives the IPC/open lifecycle; without a `KeyboardPanel` (or `PopupCard`) child the panel never maps, so clicking the widget appears to do nothing.
+- **Network strings are untrusted.** Every `Text` that shows API data sets `textFormat: Text.PlainText`; `Model.js` trims, strips control characters and caps strings before they reach QML.
+- **Theme the text.** `Text` defaults to black; on the popup's dark background that means invisible. Bind `color: Commons.Color.popups.text` (or `.muted`) and `font.family: Style.font.family`.
 - **`visible: false` on a BarWidget root collapses it.** `Bar.qml` computes `widgetWidth: activeItem && activeItem.visible ? implicitWidth : 0`. The `Loader` holding `Panel.qml` stays `visible: false`; the mounted item is the widget root, which must be visible and declare `implicitWidth/Height` off its button.
 - **`omarchy plugin list` "enabled" means registered, not shown.** Placement in `shell.json` is a separate step (`omarchy bar put`).
 
 ## Key Directories
 
-This repo has no subdirectories. Relevant external paths:
+Repo paths:
+
+| Path | Purpose |
+|---|---|
+| `Model.js` | Dependency-free parsing/validation, also exported for Node |
+| `tests/model.test.js` | Parser unit tests, run with plain Node |
+| `i18n/` | `en.json` and `id.json` catalogs for panel strings |
+
+Relevant external paths:
 
 | Path | Purpose |
 |---|---|
@@ -46,9 +57,12 @@ This repo has no subdirectories. Relevant external paths:
 
 ```bash
 omarchy plugin validate .        # strict manifest check; exit 0 = good
+node tests/model.test.js         # parser unit tests
 omarchy restart shell            # reload after every edit
 quickshell list --all            # instance id + config path
 grep -in bmkg /run/user/1000/quickshell/by-id/<id>/log.log   # your widget's warnings
+omarchy agent look plugin . --out shot.png   # render the bar widget off-screen
+quickshell ipc call bmkg.weather open        # open the panel for a screenshot
 grim -g "870,8 900x24" shot.png # screenshot the widget region
 ```
 
@@ -73,10 +87,12 @@ There is no build step, no package manager, and no bundler. `manifest.json` is c
 | File | Role |
 |---|---|
 | `BarWidget.qml` | Bar slot. Extends `qs.Ui.BarWidget`; mounts `Panel.qml` via `Loader`; owns `injectPanel`, `open/close/toggle`, and the derived `displayText`/`tooltipText` |
-| `Panel.qml` | Extends `qs.Ui.Panel`; owns `adm4`/`url`, the fetch `Process`, retry/refresh timers, `parseWeather()`, `displayText`, `location`, and the popup rows |
+| `Panel.qml` | Extends `qs.Ui.Panel`; owns `adm4`/`url`, the fetch `Process`, retry/refresh timers, `parseWeather()`, the `KeyboardPanel`, and every row of the popup |
 | `manifest.json` | Plugin manifest. `id: "bmkg.weather"`, `kinds: ["bar-widget"]`, `entryPoints.barWidget: "BarWidget.qml"`, `barWidget.defaults.adm4: "33.07.04.2006"`, `defaultSection: "center"`. **Strict JSON — `//` comments break it** |
-| `README.md` | Short (Indonesian). Names the API endpoint template; documents little else |
-| `TODO.md` | Issue log. Currently one resolved item: `output not showing` |
+| `Model.js` | Flattens `cuaca` buckets, picks the slot nearest now, builds the 3-day summary, maps descriptions to icons and caps network strings |
+| `i18n/` | Panel strings, read through `Commons.Translations` |
+| `README.md` | Install, ADM4 configuration, controls, API and development notes (Indonesian) |
+| `TODO.md` | Issue log; currently all resolved |
 
 The ADM4 default `33.07.04.2006` is Ngasinan, Kaliwiro, Wonosobo (Jawa Tengah).
 
@@ -89,13 +105,18 @@ The ADM4 default `33.07.04.2006` is Ngasinan, Kaliwiro, Wonosobo (Jawa Tengah).
 
 ## Testing & QA
 
-**No test runner exists in this repo** — no `package.json`, no `tests/`, no CI, no lockfile. This is an absence, not a gap to fill: first-party Omarchy QML ships no tests either, and no sibling plugin has a `package.json`.
+There is still no `package.json`, CI or lockfile; the only test runner is plain Node:
 
-Instead, QA is the edit → validate → restart → screenshot loop:
+```bash
+node tests/model.test.js
+```
 
-1. `omarchy plugin validate .` (exit 0).
-2. Edit, then `omarchy restart shell`.
-3. `grep -in bmkg /run/user/1000/quickshell/by-id/<id>/log.log` — a *silent* log is not sufficient; the three original defects in this widget were all silent (shadowed property, unbound copy, missing API param).
-4. `grim -g <geometry>` the widget region and look at it. A clean log with a blank bar still means broken.
+QA is the edit → validate → restart → screenshot loop:
 
-If you ever add tests, the established neighbor convention is a dependency-free `Model.js` (pure parsing, no Quickshell) plus `tests/model.test.js` run by plain Node with `require("node:assert/strict")` — see `local.warp`. Extracting `parseWeather()` logic into such a module is the only testable seam here; QML wiring is not unit-testable.
+1. `omarchy plugin validate .` (exit 0) and `node tests/model.test.js`.
+2. Edit, then `omarchy restart shell` or let the plugin hot-reload.
+3. `grep -in bmkg /run/user/1000/quickshell/by-id/<id>/log.log` — a *silent* log is not sufficient; several defects in this widget were silent (shadowed property, unbound copy, missing popup container).
+4. `omarchy agent look plugin . --out shot.png` renders the bar widget without touching the running bar, and reports QML errors.
+5. For the panel, open it through IPC and screenshot: `quickshell ipc call bmkg.weather open`.
+
+QML wiring is not unit-testable; keep parsing rules in `Model.js` so they stay covered by `tests/model.test.js`.

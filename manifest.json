@@ -2,9 +2,10 @@
   "schemaVersion": 1,
   "id": "bmkg.weather",
   "name": "BMKG Weather",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Sugeng Tigefa",
-  "description": "Prakiraan cuaca BMKG untuk wilayah Indonesia",
+  "license": "MIT",
+  "description": "Prakiraan cuaca BMKG untuk wilayah Indonesia, dengan detail 3 hari di panel",
   "kinds": [
     "bar-widget"
   ],
@@ -13,7 +14,9 @@
   },
   "barWidget": {
     "displayName": "BMKG Weather",
+    "description": "Suhu, kelembapan, angin, dan prakiraan 3 hari dari BMKG untuk satu kode wilayah ADM4.",
     "category": "Weather",
+    "allowMultiple": false,
     "defaultSection": "center",
     "defaults": {
       "adm4": "33.07.04.2006"

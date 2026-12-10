@@ -1,0 +1,5 @@
+# QA captures taken while testing the widget; preview.png is committed.
+verify-*.png
+shot*.png
+*.log
+!preview.png

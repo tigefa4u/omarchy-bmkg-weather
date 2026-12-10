@@ -7,7 +7,9 @@ BarWidget {
     moduleName: "bmkg.weather"
 
     readonly property string displayText: panelLoader.item ? panelLoader.item.displayText : "--°C"
-    readonly property string tooltipText: panelLoader.item ? panelLoader.item.location : "BMKG Weather"
+    readonly property string tooltipText: panelLoader.item && panelLoader.item.tooltipText
+        ? panelLoader.item.tooltipText
+        : "BMKG Weather"
 
     readonly property bool openedState: panelLoader.item ? panelLoader.item.opened === true : false
 

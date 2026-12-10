@@ -1,0 +1,18 @@
+{
+  "panel.title": "Weather forecast",
+  "panel.now": "Now",
+  "panel.time": "Time",
+  "panel.humidity": "Humidity",
+  "panel.wind": "Wind",
+  "panel.location": "Location",
+  "panel.region": "Region",
+  "panel.forecast": "Next 3 days",
+  "panel.today": "Today",
+  "panel.tomorrow": "Tomorrow",
+  "panel.updated": "Updated %1",
+  "panel.loading": "Loading forecast…",
+  "panel.unavailable": "No forecast data",
+  "panel.error": "BMKG data could not be loaded",
+  "panel.hint": "R reload · Esc close",
+  "unit.kmh": "km/h"
+}

@@ -2,33 +2,56 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
+import "Model.js" as Model
 
 Panel {
     id: root
     moduleName: "bmkg.weather"
+    ipcTarget: "bmkg.weather"
 
     property var anchorItem: null
     property var hostWidget: null
 
-    // ADM4 from the manifest defaults, overridable per-widget via the
-    // settings entry the bar injects (shell.json layout entry).
-    readonly property string adm4: setting("adm4", "33.07.04.2006")
+    // The bar identifies a panel by the widget mounted in its slot, not by
+    // this nested panel; pass the widget through so popout switching and the
+    // open-panel dot track the right item.
+    readonly property var barIdentity: hostWidget || root
 
+    // ADM4 from the manifest defaults, overridable per-widget through the
+    // shell.json entry the bar injects as `settings`.
+    readonly property string adm4: setting("adm4", "33.07.04.2006")
     readonly property string url: "https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=" + encodeURIComponent(adm4)
 
-    // `opened` comes from Ui/Panel (panelController.open) — redeclaring it here
-    // would shadow it and make the widget's toggle only ever close.
-
-    property string displayText: "--°C"
-    property string location: ""
-    property string forecastTime: ""
-    property string humidity: ""
+    property var location: Model.emptyLocation()
+    property var current: null
+    property var days: []
+    property string errorText: ""
+    property string updatedAt: ""
+    property bool loading: false
+    property real lastFetchAt: 0
     property int retryCount: 0
+
+    readonly property string locationLine: Model.locationLine(location)
+
+    readonly property string displayText: {
+        if (!current || current.temp === null) return "--°C"
+        var temp = Commons.I18n.formatNumber(current.temp) + "°C"
+        return current.desc ? temp + " " + current.desc : temp
+    }
+
+    readonly property string tooltipText: locationLine !== ""
+        ? locationLine + (updatedAt !== "" ? " · " + strings.t("panel.updated").arg(updatedAt) : "")
+        : "BMKG Weather"
+
+    Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
     function open() {
         controller.show()
-        if (!fetchProc.running) fetchProc.running = true
+        // An open is the user asking for current conditions; refetch unless
+        // the data is under five minutes old.
+        if (!current || Date.now() - lastFetchAt > 5 * 60 * 1000) refresh()
     }
 
     function close() {
@@ -36,28 +59,107 @@ Panel {
     }
 
     function refresh() {
-        if (!fetchProc.running) fetchProc.running = true
+        if (fetchProc.running) return
+        fetchProc.outText = ""
+        loading = true
+        fetchProc.running = true
+    }
+
+    function pad(n) {
+        return (n < 10 ? "0" : "") + n
+    }
+
+    function keyOf(date) {
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
+               " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds())
+    }
+
+    function dayKey(offset) {
+        var date = new Date()
+        date.setDate(date.getDate() + (offset || 0))
+        return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate())
+    }
+
+    function dayLabel(dateKey) {
+        if (dateKey === dayKey(0)) return strings.t("panel.today")
+        if (dateKey === dayKey(1)) return strings.t("panel.tomorrow")
+        var parts = String(dateKey).split("-")
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+        var locale = Qt.locale(Commons.I18n.formatLocale)
+        // QLocale counts Monday as 1 and Sunday as 7; Date.getDay() starts at Sunday.
+        return locale.dayName([7, 1, 2, 3, 4, 5, 6][date.getDay()], Locale.ShortFormat)
+    }
+
+    function detailRows() {
+        var c = current || {}
+        return [
+            { label: strings.t("panel.time"), value: c.time ? c.time.slice(11, 16) : "—" },
+            { label: strings.t("panel.humidity"), value: c.humidity === null || c.humidity === undefined ? "—" : Commons.I18n.formatNumber(c.humidity) + "%" },
+            { label: strings.t("panel.wind"), value: c.wind === null || c.wind === undefined ? "—" : Commons.I18n.formatNumber(c.wind) + " " + strings.t("unit.kmh") + (c.windDirection ? " · " + c.windDirection : "") },
+            { label: strings.t("panel.region"), value: adm4 }
+        ]
+    }
+
+    function parseWeather() {
+        var raw = fetchProc.outText.trim()
+        if (!raw) {
+            // onExited reports the failure; parsing nothing here would count
+            // the same failure twice and burn a retry.
+            loading = false
+            return
+        }
+        var result = Model.parseForecast(raw, keyOf(new Date()), Commons.I18n.language)
+        if (!result.ok) {
+            failWith(result.error === "nodata" ? strings.t("panel.unavailable") : strings.t("panel.error"))
+            return
+        }
+        location = result.location
+        current = result.current
+        days = result.days
+        errorText = ""
+        loading = false
+        updatedAt = current && current.time ? current.time.slice(11, 16) : keyOf(new Date()).slice(11, 16)
+        lastFetchAt = Date.now()
+        retryCount = 0
+        retryTimer.stop()
+    }
+
+    function failWith(message) {
+        errorText = message
+        loading = false
+        scheduleRetry()
+    }
+
+    function scheduleRetry() {
+        if (retryCount >= 3) return
+        // 5s, 10s, 20s: a failed endpoint usually recovers within seconds,
+        // and hammering it on a fixed short interval does not help.
+        retryTimer.interval = 5000 * Math.pow(2, retryCount)
+        retryCount++
+        retryTimer.start()
     }
 
     Component.onCompleted: refresh()
 
     Timer {
         id: retryTimer
-        interval: 2500
         onTriggered: refresh()
     }
 
+    // The bar value has to stay current even while the popup is closed, so
+    // this one background refresh runs for the whole session.
     Timer {
         interval: 10 * 60 * 1000
         running: true
         repeat: true
-        onTriggered: refresh()
+        onTriggered: root.refresh()
     }
 
     Process {
         id: fetchProc
         property string outText: ""
-        command: ["curl", "-fsS", "--max-time", "10", root.url]
+        command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", String(Model.MAX_RAW_BYTES),
+                  "-H", "User-Agent: omarchy-bmkg-weather", root.url]
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
@@ -66,89 +168,252 @@ Panel {
             }
         }
         onExited: function(code) {
-            if (code !== 0 && !fetchProc.outText) root.scheduleRetry()
+            if (fetchProc.outText === "") failWith(strings.t("panel.error"))
         }
-    }
-    // Pick the forecast slot nearest "now": the latest entry whose
-    // local_datetime is not in the future, or the first future entry when the
-    // feed starts ahead of us. Taking first[0][0] blindly would show a stale
-    // midnight forecast all day whenever the API does not trim past slots.
-    function pickCurrentSlot(entries) {
-        if (!entries || entries.length === 0) return null
-        var now = new Date()
-        var pad = function(n) { return (n < 10 ? "0" : "") + n }
-        var nowKey = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) +
-                     " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":00"
-        var best = null
-        for (var i = 0; i < entries.length; i++) {
-            var slot = entries[i]
-            if (!slot || !slot.local_datetime) continue
-            if (slot.local_datetime <= nowKey) best = slot
-            else if (best === null) return slot
-            else break
-        }
-        return best || entries[0]
     }
 
-    // data[].cuaca is a list of daily buckets of 3-hourly forecast slots.
-    function parseWeather() {
-        var raw = fetchProc.outText.trim()
-        if (!raw) return
-        try {
-            var data = JSON.parse(raw)
-            var lokasi = data && data.data && data.data.length > 0 ? data.data[0].lokasi : null
-            if (lokasi) {
-                var place = [lokasi.desa, lokasi.kecamatan, lokasi.kotkab].filter(function(s) { return s }).join(", ")
-                root.location = place || "BMKG"
+    KeyboardPanel {
+        id: panel
+        anchorItem: root.anchorItem
+        owner: root.barIdentity
+        bar: root.bar
+        open: root.opened
+        centerOnBar: false
+        focusTarget: panel.loadedContent
+        contentWidth: panel.fittedContentWidth(Style.space(340))
+        contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+
+        content: PanelKeyCatcher {
+            id: catcher
+            implicitHeight: body.implicitHeight
+            onCloseRequested: root.close()
+            onTextKey: function(text) {
+                if (text === "r" || text === "R") root.refresh()
             }
-            var first = data && data.data && data.data.length > 0 ? data.data[0].cuaca : null
-            // cuaca is an array of day buckets, each an array of 3-hourly
-            // slots — flatten before picking the current one.
-            var slots = first ? Array.prototype.concat.apply([], first) : null
-            var slot = pickCurrentSlot(slots)
-            if (slot && slot.t !== undefined) {
-                root.displayText = slot.t + "°C " + (slot.weather_desc || "")
-                root.forecastTime = slot.local_datetime || ""
-                root.humidity = slot.humidity !== undefined ? slot.humidity + "%" : ""
-                retryCount = 0
-            } else {
-                root.displayText = "Data tidak tersedia"
-                root.forecastTime = ""
-                root.humidity = ""
-                scheduleRetry()
-            }
-        } catch (e) {
-            root.displayText = "Error"
-            root.forecastTime = ""
-            root.humidity = ""
-            scheduleRetry()
-        }
-    }
 
-    function scheduleRetry() {
-        if (retryCount >= 3) return
-        retryCount++
-        retryTimer.start()
-    }
+            Column {
+                id: body
+                width: parent.width
+                spacing: Style.space(12)
 
-    // Rows are a bound array, not a ListModel: ListElement properties must be
-    // constants, so the weather text could never update.
-    ListView {
-        anchors.fill: parent
-        model: [
-            { name: "Suhu", text: root.displayText },
-            { name: "Waktu", text: root.forecastTime || "--" },
-            { name: "Kelembapan", text: root.humidity || "--" },
-            { name: "Lokasi", text: root.location || "--" },
-            { name: "Wilayah", text: root.adm4 }
-        ]
-        delegate: Item {
-            width: ListView.view.width
-            height: 48
-            Text {
-                anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-                text: model.text ? model.text : ""
-                font.pixelSize: 14
+                Item {
+                    width: parent.width
+                    implicitHeight: Math.max(header.height, place.height)
+
+                    Row {
+                        id: header
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Style.space(12)
+
+                        Text {
+                            textFormat: Text.PlainText
+                            text: root.current ? root.current.icon : Model.ICONS.unknown
+                            color: Commons.Color.popups.text
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.displayLarge
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Style.space(2)
+
+                            Text {
+                                textFormat: Text.PlainText
+                                text: root.current && root.current.temp !== null
+                                    ? Commons.I18n.formatNumber(root.current.temp) + "°C"
+                                    : "--°C"
+                                color: Commons.Color.popups.text
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.heading
+                                font.bold: true
+                            }
+                            Text {
+                                textFormat: Text.PlainText
+                                text: root.current ? root.current.desc : strings.t("panel.loading")
+                                color: Commons.Color.muted
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.bodySmall
+                            }
+                        }
+                    }
+
+                    Column {
+                        id: place
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, parent.width * 0.5)
+                        spacing: Style.space(2)
+
+                        Text {
+                            width: parent.width
+                            textFormat: Text.PlainText
+                            text: root.locationLine || "BMKG"
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            color: Commons.Color.popups.text
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.bodySmall
+                        }
+                        Text {
+                            width: parent.width
+                            textFormat: Text.PlainText
+                            text: root.updatedAt !== "" ? strings.t("panel.updated").arg(root.updatedAt) : ""
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            color: Commons.Color.muted
+                            font.family: Style.font.family
+                            font.pixelSize: Style.font.caption
+                        }
+                    }
+                }
+
+                Column {
+                    width: parent.width
+                    spacing: Style.space(4)
+
+                    Repeater {
+                        model: root.detailRows()
+
+                        Item {
+                            width: body.width
+                            height: Style.space(20)
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                textFormat: Text.PlainText
+                                text: modelData.label
+                                color: Commons.Color.muted
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.bodySmall
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width * 0.68
+                                horizontalAlignment: Text.AlignRight
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: modelData.value
+                                color: Commons.Color.popups.text
+                                font.family: Style.font.family
+                                font.pixelSize: Style.font.bodySmall
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    width: parent.width
+                    height: Style.space(1)
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Commons.Color.popups.border
+                        opacity: 0.4
+                    }
+                }
+
+                Text {
+                    textFormat: Text.PlainText
+                    text: strings.t("panel.forecast")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                    font.bold: true
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: Style.space(8)
+
+                    Repeater {
+                        model: root.days
+
+                        Item {
+                            width: (body.width - Style.space(16)) / 3
+                            height: Style.space(76)
+                            visible: root.days.length > 0
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Style.space(6)
+                                color: Commons.Color.popups.border
+                                opacity: 0.12
+                            }
+
+                            Column {
+                                anchors.centerIn: parent
+                                width: parent.width - Style.space(8)
+                                spacing: Style.space(2)
+
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
+                                    text: root.dayLabel(modelData.date)
+                                    color: Commons.Color.muted
+                                    font.family: Style.font.family
+                                    font.pixelSize: Style.font.caption
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
+                                    text: modelData.icon
+                                    color: Commons.Color.popups.text
+                                    font.family: Style.font.family
+                                    font.pixelSize: Style.font.iconLarge
+                                }
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
+                                    text: modelData.max !== null && modelData.min !== null
+                                        ? Commons.I18n.formatNumber(modelData.max) + "°/" + Commons.I18n.formatNumber(modelData.min) + "°"
+                                        : "--°"
+                                    color: Commons.Color.popups.text
+                                    font.family: Style.font.family
+                                    font.pixelSize: Style.font.bodySmall
+                                }
+                                Text {
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
+                                    text: modelData.desc
+                                    color: Commons.Color.muted
+                                    font.family: Style.font.family
+                                    font.pixelSize: Style.font.caption
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: root.errorText !== "" ? root.errorText : (root.loading && !root.current ? strings.t("panel.loading") : "")
+                    visible: text !== ""
+                    color: root.errorText !== "" ? Commons.Color.urgent : Commons.Color.muted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("panel.hint")
+                    color: Commons.Color.muted
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    opacity: 0.7
+                }
             }
         }
     }
