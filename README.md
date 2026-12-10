@@ -9,6 +9,11 @@ Bar menampilkan suhu dan kondisi, mis. `24°C Hujan Ringan`. Klik kiri membuka
 panel detail: suhu, waktu prakiraan, kelembapan, angin, lokasi, dan prakiraan
 3 hari. Tooltip menampilkan lokasi yang cocok dengan kode wilayah.
 
+Bahasa mengikuti pengaturan Omarchy: dengan bahasa Indonesia tampil
+`Berawan`/`Kelembapan`/`Hari ini`, dengan bahasa Inggris tampil
+`Mostly Cloudy`/`Humidity`/`Today` (deskripsi dari field `weather_desc_en`
+BMKG). Jika `~/.config/omarchy/language` tidak ada, shell memakai Inggris.
+
 ## Pasang
 
 Plugin ini hanya butuh `curl`; tidak ada build step.
@@ -18,10 +23,13 @@ git clone https://github.com/tigefa4u/omarchy-bmkg-weather.git
 ln -s "$PWD/omarchy-bmkg-weather" ~/.config/omarchy/plugins/bmkg.weather
 omarchy plugin validate ~/.config/omarchy/plugins/bmkg.weather
 omarchy bar put bmkg.weather --section centerEnd
+omarchy restart shell
 ```
 
-Saving any file under the plugin folder reloads it; `omarchy restart shell`
-forces a reload.
+**Restart the shell after a fresh install.** Saving a file in a plugin the shell
+has already loaded reloads it, but a newly cloned plugin directory is only
+picked up on the next shell start — until then the bar can keep running the
+previous (or no) widget even though `omarchy plugin list` already shows it.
 
 ## Atur wilayah
 

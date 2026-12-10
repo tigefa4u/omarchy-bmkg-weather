@@ -114,7 +114,7 @@ node tests/model.test.js
 QA is the edit → validate → restart → screenshot loop:
 
 1. `omarchy plugin validate .` (exit 0) and `node tests/model.test.js`.
-2. Edit, then `omarchy restart shell` or let the plugin hot-reload.
+2. Edit, then `omarchy restart shell` or let the plugin hot-reload. A *newly cloned* plugin directory is not mounted by hot-reload even though the watcher logs `Local plugin changed` (and `omarchy plugin list` already shows it): it needs a full shell restart before its IPC target exists.
 3. `grep -in bmkg /run/user/1000/quickshell/by-id/<id>/log.log` — a *silent* log is not sufficient; several defects in this widget were silent (shadowed property, unbound copy, missing popup container).
 4. `omarchy agent look plugin . --out shot.png` renders the bar widget without touching the running bar, and reports QML errors.
 5. For the panel, open it through IPC and screenshot: `quickshell ipc call bmkg.weather open`.
