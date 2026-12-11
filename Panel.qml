@@ -22,7 +22,11 @@ Panel {
     // ADM4 from the manifest defaults, overridable per-widget through the
     // shell.json entry the bar injects as `settings`.
     readonly property string adm4: setting("adm4", "33.07.04.2006")
-    readonly property string url: "https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=" + encodeURIComponent(adm4)
+    // api.bmkg.go.id/publik/prakiraan-cuaca now answers 301 to this location.
+    // Fetching the redirect target directly matters: curl -f treats a 301 as
+    // success and hands the HTML redirect page to the parser, which can only
+    // report "invalid".
+    readonly property string url: "https://www.bmkg.go.id/publik/cuaca/" + encodeURIComponent(adm4)
 
     property var location: Model.emptyLocation()
     property var current: null
@@ -158,7 +162,7 @@ Panel {
     Process {
         id: fetchProc
         property string outText: ""
-        command: ["curl", "-fsS", "--max-time", "10", "--max-filesize", String(Model.MAX_RAW_BYTES),
+        command: ["curl", "-fsSL", "--max-time", "10", "--max-filesize", String(Model.MAX_RAW_BYTES),
                   "-H", "User-Agent: omarchy-bmkg-weather", root.url]
         stdout: StdioCollector {
             waitForEnd: true

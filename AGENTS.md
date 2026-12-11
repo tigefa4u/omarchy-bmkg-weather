@@ -13,7 +13,7 @@ flowchart LR
   A["shell.json bar layout<br/>{\"id\": \"bmkg.weather\"}"] --> B["qs shell Bar<br/>registryLoader"]
   B --> C["BarWidget.qml<br/>extends qs.Ui.BarWidget"]
   C -->|"panelLoader<br/>Loader{source: Panel.qml}"| D["Panel.qml<br/>extends qs.Ui.Panel"]
-  D -->|"Process curl<br/>?adm4=code"| E["api.bmkg.go.id"]
+  D -->|"Process curl<br/>/publik/cuaca/adm4"| E["www.bmkg.go.id"]
   E -->|"StdioCollector<br/>onStreamFinished"| F["Model.parseForecast()"]
   F --> G["current, days, location"]
   G -->|"readonly computed"| H["WidgetButton.text<br/>tooltipText"]

@@ -61,7 +61,7 @@ tetap menampilkan data terakhir yang berhasil dimuat.
 ## API
 
 ```text
-https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4={kode_adm4}
+https://www.bmkg.go.id/publik/cuaca/{kode_adm4}
 ```
 
 `data[].cuaca` berisi beberapa bucket harian, masing-masing berisi slot
