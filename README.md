@@ -19,15 +19,18 @@ BMKG). Jika `~/.config/omarchy/language` tidak ada, shell memakai Inggris.
 Plugin ini hanya butuh `curl`; tidak ada build step.
 
 ```bash
-git clone https://github.com/tigefa4u/omarchy-bmkg-weather.git
-ln -s "$PWD/omarchy-bmkg-weather" ~/.config/omarchy/plugins/bmkg.weather
-omarchy plugin validate ~/.config/omarchy/plugins/bmkg.weather
-omarchy bar put bmkg.weather --section centerEnd
+omarchy plugin add https://github.com/tigefa4u/omarchy-bmkg-weather.git --enable
 omarchy restart shell
 ```
 
+`omarchy plugin add` menyalin plugin ke `~/.config/omarchy/plugins/bmkg.weather`,
+memvalidasi manifest, lalu `--enable` menempatkannya di bar (bagian `centerEnd`
+sesuai `defaultSection`). Untuk pengembangan dari checkout lokal, tautkan repo
+ini ke `~/.config/omarchy/plugins/bmkg.weather` dengan symlink lalu jalankan
+`omarchy plugin validate .` dan `omarchy restart shell`.
+
 **Restart the shell after a fresh install.** Saving a file in a plugin the shell
-has already loaded reloads it, but a newly cloned plugin directory is only
+has already loaded reloads it, but a newly installed plugin directory is only
 picked up on the next shell start — until then the bar can keep running the
 previous (or no) widget even though `omarchy plugin list` already shows it.
 
