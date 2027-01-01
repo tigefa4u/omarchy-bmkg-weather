@@ -88,7 +88,7 @@ There is no build step, no package manager, and no bundler. `manifest.json` is c
 |---|---|
 | `BarWidget.qml` | Bar slot. Extends `qs.Ui.BarWidget`; mounts `Panel.qml` via `Loader`; owns `injectPanel`, `open/close/toggle`, and the derived `displayText`/`tooltipText` |
 | `Panel.qml` | Extends `qs.Ui.Panel`; owns `adm4`/`url`, the fetch `Process`, retry/refresh timers, `parseWeather()`, the `KeyboardPanel`, and every row of the popup |
-| `manifest.json` | Plugin manifest. `id: "bmkg.weather"`, `kinds: ["bar-widget"]`, `entryPoints.barWidget: "BarWidget.qml"`, `barWidget.defaults.adm4: "33.07.04.2006"`, `defaultSection: "center"`. **Strict JSON — `//` comments break it** |
+| `manifest.json` | Plugin manifest. `id: "bmkg.weather"`, `kinds: ["bar-widget"]`, `entryPoints.barWidget: "BarWidget.qml"`, `barWidget.defaults.adm4: "33.07.04.2006"`, `defaultSection: "centerEnd"`. **Strict JSON — `//` comments break it** |
 | `Model.js` | Flattens `cuaca` buckets, picks the slot nearest now, builds the 3-day summary, maps descriptions to icons and caps network strings |
 | `i18n/` | Panel strings, read through `Commons.Translations` |
 | `README.md` | Install, ADM4 configuration, controls, API and development notes (Indonesian) |
