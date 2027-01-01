@@ -7,6 +7,7 @@ BarWidget {
     moduleName: "bmkg.weather"
 
     readonly property string displayText: panelLoader.item ? panelLoader.item.displayText : "--°C"
+    readonly property string compactText: panelLoader.item ? panelLoader.item.compactText : "--°"
     readonly property string tooltipText: panelLoader.item && panelLoader.item.tooltipText
         ? panelLoader.item.tooltipText
         : "BMKG Weather"
@@ -60,7 +61,7 @@ BarWidget {
         id: button
         anchors.fill: parent
         bar: root.bar
-        text: root.displayText
+        text: root.vertical ? root.compactText : root.displayText
         tooltipText: root.tooltipText
         onPressed: function(mouseButton) {
             if (!root.bar) return

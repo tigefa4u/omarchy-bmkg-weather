@@ -45,6 +45,14 @@ Panel {
         return current.desc ? temp + " " + current.desc : temp
     }
 
+    // Vertical bars are only as wide as a single icon, so stack the glyph over
+    // the temperature instead of clipping the full description.
+    readonly property string compactText: {
+        if (!current) return Model.ICONS.unknown + "\n--°"
+        var temp = current.temp === null ? "--" : Commons.I18n.formatNumber(current.temp)
+        return (current.icon || Model.ICONS.unknown) + "\n" + temp + "°"
+    }
+
     readonly property string tooltipText: locationLine !== ""
         ? locationLine + (updatedAt !== "" ? " · " + strings.t("panel.updated").arg(updatedAt) : "")
         : "BMKG Weather"

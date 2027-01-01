@@ -17,7 +17,7 @@
     "description": "Suhu, kelembapan, angin, dan prakiraan 3 hari dari BMKG untuk satu kode wilayah ADM4.",
     "category": "Weather",
     "allowMultiple": false,
-    "defaultSection": "center",
+    "defaultSection": "centerEnd",
     "defaults": {
       "adm4": "33.07.04.2006"
     },

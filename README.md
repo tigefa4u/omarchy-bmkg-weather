@@ -58,6 +58,16 @@ tertutup) dan saat panel dibuka bila data sudah lebih dari 5 menit. Jika
 permintaan gagal, plugin mencoba ulang 3 kali dengan jeda 5/10/20 detik dan
 tetap menampilkan data terakhir yang berhasil dimuat.
 
+## Copot
+
+```bash
+omarchy plugin remove bmkg.weather
+```
+
+Perintah ini menonaktifkan widget dari bar lalu melepas symlink plugin. Jika
+symlink dihapus manual, hapus juga entri `bmkg.weather` dari
+`~/.config/omarchy/shell.json` lalu jalankan `omarchy restart shell`.
+
 ## API
 
 ```text
